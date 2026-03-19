@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mission Fractions - CE1 / CE2</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #2980b9; font-family: 'Comic Sans MS', cursive, sans-serif; }
+        canvas { display: block; cursor: crosshair; }
+        
+        /* UI Globale */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* Barre de Temps */
+        #timer-container {
+            margin: 20px auto 0;
+            width: 60%;
+            max-width: 600px;
+            height: 30px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 15px;
+            border: 3px solid #fff;
+            overflow: hidden;
+            position: relative;
+        }
+        #timer-bar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #2ecc71, #f1c40f, #e74c3c);
+            transition: width 0.1s linear;
+        }
+        #timer-icon {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 20px;
+            color: white;
+            z-index: 2;
+        }
+
+        /* Score en jeu */
+        #score-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 15px;
+            border: 3px solid #f1c40f;
+            font-size: 28px;
+            font-weight: bold;
+            color: #2c3e50;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        /* Question */
+        #question-box {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px 40px;
+            border-radius: 20px;
+            border: 4px solid #d35400;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            margin: 10px auto;
+            display: inline-block;
+            pointer-events: auto;
+            min-width: 250px;
+        }
+        #question-text {
+            font-size: 42px;
+            font-weight: bold;
+            color: #2c3e50;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 80px;
+        }
+        #instruction {
+            font-size: 18px;
+            color: #7f8c8d;
+            margin-top: 10px;
+        }
+
+        /* Écrans (Accueil & Fin) */
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(41, 128, 185, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 100;
+            transition: opacity 0.5s;
+        }
+        .hidden { opacity: 0; pointer-events: none; }
+        
+        h1 { color: #f1c40f; font-size: 60px; text-shadow: 3px 3px 0 #2c3e50; margin-bottom: 20px; text-align: center; }
+        h2 { color: white; font-size: 35px; margin-bottom: 30px; text-align: center; }
+        
+        .btn-container {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 800px;
+        }
+        
+        .btn {
+            background: #e67e22; color: white;
+            font-size: 24px; padding: 15px 30px;
+            border: none; border-radius: 50px;
+            cursor: pointer;
+            border-bottom: 5px solid #d35400;
+            transition: transform 0.1s;
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            font-weight: bold;
+        }
+        .btn:active { transform: translateY(4px); border-bottom: 1px solid #d35400; }
+        .btn-blue { background: #3498db; border-bottom: 5px solid #2980b9; }
+        .btn-blue:active { border-bottom: 1px solid #2980b9; }
+        .btn-green { background: #2ecc71; border-bottom: 5px solid #27ae60; }
+        .btn-green:active { border-bottom: 1px solid #27ae60; }
+        
+        #feedback {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 80px; font-weight: bold;
+            opacity: 0; pointer-events: none;
+            text-shadow: 4px 4px 0 #000;
+            transition: opacity 0.3s;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Écran d'accueil -->
+<div id="start-screen" class="screen">
+    <h1>Mission Fractions</h1>
+    <h2>Défends l'île en coulant la bonne représentation !</h2>
+    <div class="btn-container">
+        <button class="btn btn-blue" onclick="startGame(1)">Niveau 1 : Chiffres</button>
+        <button class="btn btn-green" onclick="startGame(2)">Niveau 2 : Mots</button>
+        <button class="btn" onclick="startGame(3)">Niveau 3 : Mixte</button>
+    </div>
+</div>
+
+<!-- Écran de fin -->
+<div id="end-screen" class="screen hidden">
+    <h1>Terminé !</h1>
+    <h2 id="final-score">Score : 0</h2>
+    <button class="btn" onclick="showMenu()">MENU PRINCIPAL</button>
+</div>
+
+<!-- Interface Jeu -->
+<div id="ui-layer">
+    <div style="text-align: center;">
+        <div id="timer-container">
+            <span id="timer-icon">⏳ Temps</span>
+            <div id="timer-bar"></div>
+        </div>
+        <div id="question-box" class="hidden">
+            <div id="question-text">?</div>
+            <div id="instruction">Coule le bon résultat !</div>
+        </div>
+    </div>
+    <div id="score-display">Score: 0</div>
+</div>
+
+<div id="feedback"></div>
+
+<script>
+/** @type {HTMLCanvasElement} */
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d');
+document.body.appendChild(canvas);
+
+// --- Configuration Globale ---
+let gameState = 'start'; // start, playing, gameover
+let currentLevel = 1;
+let score = 0;
+let gameDuration = 120; // 2 minutes
+let timeRemaining = 0;
+let lastTime = 0;
+
+const assets = {
+    ships: [],
+    cannon: new Image(),
+    ball: new Image(),
+    island: new Image()
+};
+
+// Chargement des assets
+const shipFiles = ['ship (1).png', 'ship (2).png', 'ship (3).png', 'ship (4).png', 'ship (5).png', 'ship (6).png'];
+shipFiles.forEach(src => {
+    const img = new Image();
+    img.src = src;
+    assets.ships.push(img);
+});
+assets.cannon.src = 'cannonMobile.png';
+assets.ball.src = 'cannonBall.png';
+assets.island.src = 'ile.png';
+
+let currentQuestion = { num: 0, den: 0, val: 0 };
+let ships = [];
+let cannonballs = [];
+let particles = [];
+let floatingTexts = [];
+let waves = [];
+let cannonRotation = 0;
+let globalTime = 0;
+
+const islandSize = 250; 
+const center = { x: 0, y: 0 };
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    center.x = canvas.width / 2;
+    center.y = canvas.height / 2;
+    if(waves.length === 0) generateWaves();
+}
+window.addEventListener('resize', resize);
+
+// --- Vagues Dynamiques ---
+function generateWaves() {
+    waves = [];
+    for(let i = 0; i < 50; i++) {
+        waves.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            length: 20 + Math.random() * 40,
+            speed: 0.5 + Math.random() * 1.5,
+            amplitude: 2 + Math.random() * 5,
+            offset: Math.random() * Math.PI * 2
+        });
+    }
+}
+
+// --- Logique de Jeu ---
+function showMenu() {
+    gameState = 'start';
+    document.getElementById('end-screen').classList.add('hidden');
+    document.getElementById('start-screen').classList.remove('hidden');
+}
+
+function startGame(level) {
+    currentLevel = level;
+    gameState = 'playing';
+    score = 0;
+    document.getElementById('score-display').innerText = `Score: ${score}`;
+    timeRemaining = gameDuration;
+    
+    ships = [];
+    cannonballs = [];
+    particles = [];
+    floatingTexts = [];
+    
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('end-screen').classList.add('hidden');
+    document.getElementById('question-box').classList.remove('hidden');
+    
+    generateQuestion();
+    resize();
+    lastTime = performance.now();
+    requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+    gameState = 'gameover';
+    document.getElementById('end-screen').classList.remove('hidden');
+    document.getElementById('question-box').classList.add('hidden');
+    document.getElementById('final-score').innerText = `Score Final : ${score}`;
+}
+
+// --- Génération des fractions ---
+function fractionToText(num, den) {
+    const nums = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six"];
+    const dens = {
+        2: ["demi", "demis"],
+        3: ["tiers", "tiers"],
+        4: ["quart", "quarts"],
+        5: ["cinquième", "cinquièmes"],
+        6: ["sixième", "sixièmes"]
+    };
+    
+    const numText = nums[num];
+    const denText = (num > 1) ? dens[den][1] : dens[den][0];
+    return `${numText} ${denText}`;
+}
+
+function generateQuestion() {
+    if(gameState !== 'playing') return;
+    
+    // Dénominateur entre 2 et 6 (demis à sixièmes)
+    const den = Math.floor(Math.random() * 5) + 2;
+    // Numérateur entre 1 et le dénominateur
+    const num = Math.floor(Math.random() * den) + 1;
+    
+    currentQuestion = { num, den, val: num/den };
+    
+    // Choix du mode d'affichage
+    let useText = false;
+    if (currentLevel === 1) useText = false;
+    else if (currentLevel === 2) useText = true;
+    else useText = Math.random() > 0.5;
+
+    const qt = document.getElementById('question-text');
+    if (useText) {
+        qt.innerHTML = fractionToText(num, den);
+    } else {
+        qt.innerHTML = `
+            <span style="display:inline-block; vertical-align:middle; text-align:center; font-size:42px; line-height:1;">
+                <span style="display:block; border-bottom:4px solid #2c3e50; padding: 0 10px;">${num}</span>
+                <span style="display:block; padding: 0 10px;">${den}</span>
+            </span>
+        `;
+    }
+    
+    ships = [];
+    const answers = [{ num, den }];
+    
+    // Génération des fausses réponses sans doublon de valeur
+    let safety = 0;
+    while(answers.length < 4 && safety < 100) {
+        safety++;
+        const fDen = Math.floor(Math.random() * 5) + 2;
+        const fNum = Math.floor(Math.random() * fDen) + 1;
+        const fVal = fNum / fDen;
+        
+        const exists = answers.some(a => (a.num / a.den) === fVal);
+        if (!exists) {
+            answers.push({ num: fNum, den: fDen });
+        }
+    }
+    
+    answers.sort(() => Math.random() - 0.5);
+    
+    // Une seule catégorie de représentation pour tous les bateaux de cette question !
+    const shapes = ['circle', 'rectangle', 'square', 'tablet'];
+    const chosenShape = shapes[Math.floor(Math.random() * shapes.length)];
+    
+    answers.forEach((frac) => {
+        const isCorrect = (frac.num/frac.den === currentQuestion.val);
+        ships.push(new Ship(frac.num, frac.den, chosenShape, isCorrect));
+    });
+}
+
+// --- Dessin des fractions (Unité découpée) ---
+function drawVisualFraction(ctx, num, den, type, size) {
+    ctx.save();
+    
+    // Effet de halo blanc pour bien se détacher du bateau
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
+    ctx.shadowBlur = 15;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+
+    ctx.strokeStyle = '#2c3e50';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    
+    const colorEmpty = 'rgba(255, 255, 255, 0.95)'; // Couleur de l'unité entière de base
+    let colorFilled = '#e74c3c';
+
+    if (type === 'circle') {
+        colorFilled = '#e74c3c';
+        const r = size * 0.55;
+        
+        // 1. Dessiner l'unité entière
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = colorEmpty;
+        ctx.fill();
+        ctx.stroke();
+
+        // 2. Colorier les parts prises
+        if (num > 0) {
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, r, -Math.PI/2, (num * 2 * Math.PI) / den - Math.PI/2);
+            ctx.closePath();
+            ctx.fillStyle = colorFilled;
+            ctx.fill();
+        }
+
+        // 3. Dessiner les lignes de découpe de l'unité
+        for(let i=0; i<den; i++) {
+            const angle = (i * 2 * Math.PI) / den - Math.PI / 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+            ctx.stroke();
+        }
+        
+        // Repasser le contour externe pour la netteté
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+    } 
+    else if (type === 'rectangle') {
+        colorFilled = '#3498db';
+        const rw = size * 1.4;
+        const rh = size * 0.45;
+        const startX = -rw/2;
+        const startY = -rh/2;
+        const step = rw / den;
+
+        // 1. L'unité entière (Bande)
+        ctx.beginPath();
+        ctx.rect(startX, startY, rw, rh);
+        ctx.fillStyle = colorEmpty;
+        ctx.fill();
+        ctx.stroke();
+
+        // 2. Colorier les parts
+        if (num > 0) {
+            ctx.fillStyle = colorFilled;
+            ctx.fillRect(startX, startY, step * num, rh);
+        }
+
+        // 3. Lignes de découpe
+        ctx.beginPath();
+        for(let i=1; i<den; i++) {
+            ctx.moveTo(startX + i * step, startY);
+            ctx.lineTo(startX + i * step, startY + rh);
+        }
+        ctx.stroke();
+        
+        ctx.strokeRect(startX, startY, rw, rh);
+    } 
+    else if (type === 'square' || type === 'tablet') {
+        colorFilled = (type === 'square') ? '#9b59b6' : '#e67e22';
+        
+        let cols = den, rows = 1;
+        if (den === 4) { cols = 2; rows = 2; }
+        else if (den === 6) { cols = 3; rows = 2; }
+        else if (den === 5 && type === 'tablet') { cols = 5; rows = 1; }
+        
+        const rw = size * (type === 'tablet' ? 1.2 : 0.9);
+        const rh = size * (type === 'tablet' ? 0.7 : 0.9);
+        const startX = -rw/2;
+        const startY = -rh/2;
+        const cellW = rw / cols;
+        const cellH = rh / rows;
+
+        // 1. Unité entière (Carré ou Tablette)
+        ctx.beginPath();
+        if (type === 'tablet' && ctx.roundRect) {
+            ctx.roundRect(startX, startY, rw, rh, 6);
+        } else {
+            ctx.rect(startX, startY, rw, rh);
+        }
+        ctx.fillStyle = colorEmpty;
+        ctx.fill();
+        ctx.stroke();
+
+        // 2. Colorier
+        ctx.fillStyle = colorFilled;
+        let count = 0;
+        for(let r=0; r<rows; r++) {
+            for(let c=0; c<cols; c++) {
+                if(count < num) {
+                    ctx.fillRect(startX + c*cellW, startY + r*cellH, cellW, cellH);
+                }
+                count++;
+            }
+        }
+
+        // 3. Découpe
+        ctx.beginPath();
+        for(let c=1; c<cols; c++) {
+            ctx.moveTo(startX + c*cellW, startY);
+            ctx.lineTo(startX + c*cellW, startY + rh);
+        }
+        for(let r=1; r<rows; r++) {
+            ctx.moveTo(startX, startY + r*cellH);
+            ctx.lineTo(startX + rw, startY + r*cellH);
+        }
+        ctx.stroke();
+        
+        // Repasser le contour externe
+        ctx.beginPath();
+        if (type === 'tablet' && ctx.roundRect) {
+            ctx.roundRect(startX, startY, rw, rh, 6);
+        } else {
+            ctx.rect(startX, startY, rw, rh);
+        }
+        ctx.stroke();
+    }
+    
+    ctx.restore();
+}
+
+
+// --- Classes ---
+class FloatingText {
+    constructor(x, y, text, color) {
+        this.x = x;
+        this.y = y;
+        this.text = text;
+        this.color = color;
+        this.life = 1.0;
+        this.vy = -1.5;
+    }
+    update() {
+        this.y += this.vy;
+        this.life -= 0.02;
+    }
+    draw() {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.fillStyle = this.color;
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 3;
+        ctx.font = "bold 40px 'Comic Sans MS', Arial";
+        ctx.textAlign = "center";
+        ctx.strokeText(this.text, this.x, this.y);
+        ctx.fillText(this.text, this.x, this.y);
+        ctx.restore();
+    }
+}
+
+class Ship {
+    constructor(num, den, shape, isCorrect) {
+        this.num = num;
+        this.den = den;
+        this.shape = shape;
+        this.isCorrect = isCorrect;
+        
+        this.img = assets.ships[Math.floor(Math.random() * assets.ships.length)];
+        this.resetPosition();
+        
+        const angleToCenter = Math.atan2(center.y - this.y, center.x - this.x);
+        this.angle = angleToCenter + (Math.random() - 0.5); 
+        
+        this.speed = 0.35 + Math.random() * 0.4;
+        this.turnTimer = 0;
+        this.sinking = false;
+        this.opacity = 1;
+        this.size = 180; // BATEAUX DEUX FOIS PLUS GRANDS
+    }
+
+    resetPosition() {
+        let dist = 0;
+        while(dist < islandSize * 1.5) {
+            this.x = Math.random() * canvas.width;
+            this.y = Math.random() * canvas.height;
+            dist = Math.hypot(this.x - center.x, this.y - center.y);
+        }
+    }
+
+    update() {
+        if (this.sinking) {
+            this.opacity -= 0.015;
+            this.size *= 0.99;
+            return;
+        }
+
+        if (this.turnTimer <= 0) {
+            this.targetAngle = this.angle + (Math.random() - 0.5);
+            this.turnTimer = 100 + Math.random() * 200;
+        }
+        this.turnTimer--;
+        this.angle += (this.targetAngle - this.angle) * 0.02;
+
+        const nextX = this.x + Math.cos(this.angle) * this.speed;
+        const nextY = this.y + Math.sin(this.angle) * this.speed;
+
+        const distToCenter = Math.hypot(nextX - center.x, nextY - center.y);
+        if (distToCenter < (islandSize/2 + 60)) {
+            this.targetAngle = Math.atan2(this.y - center.y, this.x - center.x);
+        }
+
+        this.x += Math.cos(this.angle) * this.speed;
+        this.y += Math.sin(this.angle) * this.speed;
+
+        if (this.x < -100 || this.x > canvas.width + 100 || this.y < -100 || this.y > canvas.height + 100) {
+             this.targetAngle = Math.atan2(center.y - this.y, center.x - this.x);
+        }
+    }
+
+    draw() {
+        ctx.save();
+        ctx.globalAlpha = this.opacity;
+        ctx.translate(this.x, this.y);
+        
+        // Orientation bateau
+        ctx.rotate(this.angle - Math.PI / 2); 
+        ctx.drawImage(this.img, -this.size/2, -this.size/2, this.size, this.size);
+        
+        // Annuler la rotation pour lire la fraction
+        ctx.rotate(-(this.angle - Math.PI / 2));
+        
+        // Fraction toujours affichée bien droite par dessus
+        drawVisualFraction(ctx, this.num, this.den, this.shape, 60);
+        
+        ctx.restore();
+    }
+}
+
+class CannonBall {
+    constructor(x, y, targetX, targetY) {
+        this.x = x;
+        this.y = y;
+        const angle = Math.atan2(targetY - y, targetX - x);
+        this.vx = Math.cos(angle) * 12;
+        this.vy = Math.sin(angle) * 12;
+        this.life = 100;
+    }
+    update() { this.x += this.vx; this.y += this.vy; this.life--; }
+    draw() { ctx.drawImage(assets.ball, this.x - 10, this.y - 10, 20, 20); }
+}
+
+function showFeedback(text, color) {
+    const el = document.getElementById('feedback');
+    el.innerText = text;
+    el.style.color = color;
+    el.style.opacity = 1;
+    setTimeout(() => el.style.opacity = 0, 800);
+}
+
+function createExplosion(x, y) {
+    for(let i=0; i<30; i++) {
+        particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 12,
+            vy: (Math.random() - 0.5) * 12,
+            life: 1.0,
+            color: Math.random() > 0.5 ? '#e67e22' : '#f1c40f',
+            size: 4 + Math.random() * 8
+        });
+    }
+}
+
+// --- Input ---
+window.addEventListener('mousedown', (e) => {
+    if(gameState !== 'playing') return;
+    const angle = Math.atan2(e.clientY - center.y, e.clientX - center.x);
+    cannonRotation = angle;
+    cannonballs.push(new CannonBall(center.x, center.y, e.clientX, e.clientY));
+});
+
+window.addEventListener('mousemove', (e) => {
+    if(gameState !== 'playing') return;
+    cannonRotation = Math.atan2(e.clientY - center.y, e.clientX - center.x);
+});
+
+// --- Boucle Principale ---
+function gameLoop(timestamp) {
+    if (gameState === 'gameover') return; 
+    
+    if (!timestamp) timestamp = performance.now();
+
+    const dt = (timestamp - lastTime) / 1000;
+    lastTime = timestamp;
+    globalTime += 0.05;
+
+    // Gestion du temps
+    if(gameState === 'playing') {
+        timeRemaining -= dt;
+        if(timeRemaining <= 0) {
+            timeRemaining = 0;
+            endGame();
+        }
+        const pct = (timeRemaining / gameDuration) * 100;
+        document.getElementById('timer-bar').style.width = `${pct}%`;
+        
+        const bar = document.getElementById('timer-bar');
+        if(pct < 20) bar.style.background = '#c0392b';
+        else if(pct < 50) bar.style.background = '#f39c12';
+        else bar.style.background = 'linear-gradient(90deg, #2ecc71, #f1c40f, #e74c3c)';
+    }
+
+    // Effacement
+    ctx.fillStyle = '#3498db';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // --- Rendu Vagues ---
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    waves.forEach(w => {
+        w.x += w.speed;
+        if(w.x > canvas.width) w.x = -w.length;
+        const waveY = w.y + Math.sin(globalTime + w.offset) * w.amplitude;
+        ctx.moveTo(w.x, waveY);
+        ctx.quadraticCurveTo(w.x + w.length/2, waveY - 10, w.x + w.length, waveY);
+    });
+    ctx.stroke();
+
+    // --- Île & Canon ---
+    if (assets.island.complete) ctx.drawImage(assets.island, center.x - islandSize/2, center.y - islandSize/2, islandSize, islandSize);
+
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.rotate(cannonRotation);
+    ctx.drawImage(assets.cannon, -25, -25, 50, 50);
+    ctx.restore();
+
+    // --- Bateaux ---
+    ships.forEach((ship, index) => {
+        ship.update();
+        ship.draw();
+        if (ship.opacity <= 0) ships.splice(index, 1);
+    });
+
+    // --- Boulets & Collisions ---
+    cannonballs.forEach((ball, bIdx) => {
+        ball.update();
+        ball.draw();
+        
+        let hit = false;
+        ships.forEach((ship) => {
+            // Zone de collision augmentée à 65 pour correspondre aux nouveaux gros bateaux
+            if (!hit && !ship.sinking && Math.hypot(ball.x - ship.x, ball.y - ship.y) < 65) {
+                hit = true;
+                createExplosion(ship.x, ship.y);
+                
+                if (ship.isCorrect) {
+                    score += 10; 
+                    ship.sinking = true;
+                    showFeedback("Bravo!", "#2ecc71");
+                    floatingTexts.push(new FloatingText(ship.x, ship.y, "+10", "#2ecc71"));
+                    setTimeout(generateQuestion, 800);
+                } else {
+                    score = Math.max(0, score - 5); 
+                    ship.sinking = true;
+                    showFeedback("Oups!", "#e74c3c");
+                    floatingTexts.push(new FloatingText(ship.x, ship.y, "-5", "#e74c3c"));
+                }
+                document.getElementById('score-display').innerText = `Score: ${score}`;
+            }
+        });
+        if (hit || ball.life <= 0) cannonballs.splice(bIdx, 1);
+    });
+
+    // --- Particules & Textes Flottants ---
+    particles.forEach((p, index) => {
+        p.x += p.vx; p.y += p.vy; p.life -= 0.03;
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+        if(p.life <= 0) particles.splice(index, 1);
+    });
+
+    floatingTexts.forEach((ft, index) => {
+        ft.update();
+        ft.draw();
+        if(ft.life <= 0) floatingTexts.splice(index, 1);
+    });
+
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Init
+resize();
+</script>
+</body>
+</html>
